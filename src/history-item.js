@@ -2,52 +2,64 @@ import Icon from './icon';
 import React from 'react';
 import getMessage from './i18n';
 
-const getLastVisit = (visit) =>
-  getMessage('lastVisit', new Date(visit.lastVisitTime).toLocaleString(window.ihatereactngbetterhistoryregion));
-const getTitle = (visit) => (visit.title != null && visit.title !== '' ? visit.title : visit.url);
+const getTitle = visit => visit.title || visit.url;
+const locale = () => window.ihatereactngbetterhistoryregion;
 
 function openTabs(urls) {
-  if (urls.length > 5 && !confirm(getMessage('openTabsConfirm', String(urls.length))))
-    return;
-  urls.forEach(url => {
-    browser.tabs.create({ url: url });
-  });
+  if (urls.length > 5 && !confirm(getMessage('openTabsConfirm', String(urls.length)))) return;
+  urls.forEach(url => browser.tabs.create({ url }));
 }
 
-const OpenAllLink = ({visits}) => (
-  <a className="openNewTab" title={getMessage('openAllLinksTitle', String(visits.length))} href="#" onClick={e => {
-    e.stopPropagation();
-    openTabs(visits.map((visit) => visit.url));
-  }}>{getMessage('linksCount', String(visits.length))}</a>
-)
-export const History = ({ visits, day = false }) => (
-  <div>
-    <OpenAllLink visits={visits} />
-    <div>
-      {visits.map((visit) => (
-        <div className="history-item">
-          {day ? (
-            <span className="history-item-date">
-            {new Date(visit.lastVisitTime).toLocaleTimeString(window.ihatereactngbetterhistoryregion)}
-          </span>
-          ) : (
-            ''
-          )}
+class History extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { visible: 500 };
+    this.sentinel = React.createRef();
+  }
 
-          <div className="history-item-icon">
-            <Icon className="img-icon" default="globe" faviconUrl={visit.url} />
-          </div>
+  componentDidMount() {
+    this.observer = new IntersectionObserver(entries => {
+      if (entries[0].isIntersecting) this.showMore();
+    }, { rootMargin: '300px' });
+    if (this.sentinel.current) this.observer.observe(this.sentinel.current);
+  }
 
-          <span className="history-item-url ellipsis-text">
-          <abbr title={getLastVisit(visit) + '; ' + getTitle(visit)}>{getTitle(visit)}</abbr>
-        </span>
-          <div className="history-item-link">
-            <a href={visit.url} title={visit.url} target="_blank" rel="noopener noreferrer">
-              {day ? getMessage('linkAction') : ''}
-            </a>
-          </div>
+  componentDidUpdate(previous) {
+    if (previous.visits !== this.props.visits) this.setState({ visible: 500 });
+  }
+
+  componentWillUnmount() {
+    this.observer?.disconnect();
+  }
+
+  showMore = () => this.setState(({ visible }) => ({ visible: Math.min(visible + 500, this.props.visits.length) }));
+
+  render() {
+    const { visits, day = false, showDate = false } = this.props;
+    const visible = Math.min(this.state.visible, visits.length);
+    return (
+      <div>
+        <a className="openNewTab" title={getMessage('openAllLinksTitle', String(visits.length))} href="#" onClick={event => {
+          event.preventDefault();
+          openTabs(visits.map(visit => visit.url));
+        }}>{getMessage('linksCount', String(visits.length))}</a>
+        <div>
+          {visits.slice(0, visible).map((visit, index) => (
+            <div className="history-item" key={`${visit.id || visit.url}-${visit.lastVisitTime}-${index}`}>
+              {(day || showDate) && <span className="history-item-date">
+                {showDate ? new Date(visit.lastVisitTime).toLocaleString(locale()) : new Date(visit.lastVisitTime).toLocaleTimeString(locale())}
+              </span>}
+              <div className="history-item-icon"><Icon className="img-icon" default="globe" faviconUrl={visit.url} /></div>
+              <a className="history-item-url ellipsis-text" href={visit.url} title={`${getMessage('lastVisit', new Date(visit.lastVisitTime).toLocaleString(locale()))}; ${getTitle(visit)}\n${visit.url}`} target="_blank" rel="noopener noreferrer">
+                {getTitle(visit)}
+              </a>
+            </div>
+          ))}
         </div>
-      ))}
-    </div>
-    </div>
+        {visible < visits.length && <button className="load-more" ref={this.sentinel} onClick={this.showMore}>{getMessage('loadMore')}</button>}
+      </div>
     );
+  }
+}
+
+export { History };
