@@ -160,11 +160,8 @@ strong {
 }
 
 .toolbar h1 {
-  min-width: 200px;
-  text-align: center;
-  @media screen and (max-width: variables.$midscreen-max-width) {
-    min-width: 150px;
-  }
+  text-align: left;
+  white-space: nowrap;
 }
 
 .fullwidth {
@@ -578,22 +575,24 @@ img {
 
 /* Keep the date column fixed so favicons line up in list views. */
 .history-day-container .history-item-date {
-  flex: 0 0 13ch;
-  text-align: right;
+  flex: 0 0 26ch;
+  text-align: left;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-.history-day-container.all-time .history-item-date {
-  flex-basis: 26ch;
 }
 .history-item-icon {
   flex: 0 0 16px;
 }
 .history-item-url {
   min-width: 0;
+  color: var(--primary-text-color);
 }
 .history-item-url:hover {
+  color: var(--primary-text-color);
   text-decoration: underline;
+}
+.history-item-url:active {
+  color: var(--primary-text-color);
 }
 .toolbar-navigation, .view-buttons {
   display: flex;

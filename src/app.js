@@ -171,7 +171,6 @@ class App extends React.Component {
     return (
       <div className="container">
         <div className="toolbar">
-          <h1>{selectedDate}</h1>
           <div className="toolbar-navigation">
             <button className="ghost-button" title={getMessage('previous')} disabled={currentView === VIEWS.ALL} onClick={() => this.previous()}><Icon default="back" /></button>
             <button className="ghost-button" title={getMessage('next')} disabled={currentView === VIEWS.ALL} onClick={() => this.next()}><Icon default="forward" /></button>
@@ -179,6 +178,7 @@ class App extends React.Component {
               <Icon default={repeatedVisits ? 'multiple' : 'multiple-disabled'} />
             </button>
           </div>
+          <h1>{selectedDate}</h1>
           <div className="search-wrapper">
             <input ref={this.searchRef} className="default-input search-input" type="text" value={searchInput} onChange={this.onInputChange} placeholder={getMessage('searchPlaceholder')} />
             <button className={`search-button search-button--cancel${searchInput ? '' : ' hidden'}`} onClick={this.clearSearch} title={getMessage('clearSearch')} />
