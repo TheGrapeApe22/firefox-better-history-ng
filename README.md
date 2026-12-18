@@ -1,10 +1,12 @@
 # Better History NG
 
-A fork of the archived original better history extension.
+## Recent changes
 
-The only visible changes so far were fixing the broken search and re-enabling icons.
+- **All** is the default view, showing history across all dates in one list with a date range in the toolbar.
+- Day, week, and month views have cleaner navigation, aligned icons, linked titles, and simpler calendar headings.
+- `Ctrl+F` focuses history search; `Alt+Left` and `Alt+Right` navigate dates. History rows load in batches to keep large lists responsive.
 
-New features might or might not come, I never used React outside some experimenting, so I’m not sure how well I’ll do.
+A fork of the archived original Better History extension. Earlier updates fixed search and re-enabled icons.
 
 [Better History NG on addons.mozilla.org](https://addons.mozilla.org/en-US/firefox/addon/better-history-ng/) with automatic updates. 1.0.3 is exactly the same as 1.0.2, only the version needed to change to enable making it public.
 
