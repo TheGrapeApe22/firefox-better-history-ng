@@ -1,5 +1,4 @@
 import Moment from 'moment';
-import getMessage from './i18n';
 
 function capitalize(word: string) {
   return word.charAt(0).toLocaleUpperCase() + word.slice(1);
@@ -30,16 +29,14 @@ async function addEntries(
   historyItems: browser.history.HistoryItem[],
   repeatedVisits: boolean
 ) {
-  for (const historyItem of historyItems) {
-    if (!historyItem.url) continue;
-
-    const visits = await browser.history.getVisits({ url: historyItem.url });
-
-    if (repeatedVisits) {
-      addRepeatedVisits(daysMap, historyItem, visits);
-    } else {
-      addLatestVisits(daysMap, historyItem, visits);
-    }
+  // Keep requests concurrent without flooding the history API on large profiles.
+  for (let offset = 0; offset < historyItems.length; offset += 16) {
+    await Promise.all(historyItems.slice(offset, offset + 16).map(async (historyItem) => {
+      if (!historyItem.url) return;
+      const visits = await browser.history.getVisits({ url: historyItem.url });
+      if (repeatedVisits) addRepeatedVisits(daysMap, historyItem, visits);
+      else addLatestVisits(daysMap, historyItem, visits);
+    }));
   }
 }
 
@@ -48,16 +45,16 @@ function addLatestVisits(
   historyItem: browser.history.HistoryItem,
   visits: browser.history.VisitItem[]
 ) {
-  for (const day of daysMap.keys()) {
-    const dayMoment = Moment(day);
-    const lastVisitOfTheDay = visits.find((visitItem) => Moment(visitItem.visitTime).isSame(dayMoment, 'day'));
-
-    // Sometimes there aren't any visits (during first load usually)
-    if (lastVisitOfTheDay) {
-      daysMap
-        .get(Moment(lastVisitOfTheDay.visitTime).format('YYYYMMDD'))!
-        .push({ ...historyItem, lastVisitTime: lastVisitOfTheDay.visitTime, id: lastVisitOfTheDay.id });
+  const latestByDay = new Map<string, browser.history.VisitItem>();
+  for (const visit of visits) {
+    if (visit.visitTime === undefined) continue;
+    const key = Moment(visit.visitTime).format('YYYYMMDD');
+    if (daysMap.has(key) && (visit.visitTime || 0) > (latestByDay.get(key)?.visitTime || 0)) {
+      latestByDay.set(key, visit);
     }
+  }
+  for (const [key, visit] of latestByDay) {
+    daysMap.get(key)!.push({ ...historyItem, lastVisitTime: visit.visitTime, id: visit.id });
   }
 }
 
@@ -87,6 +84,25 @@ async function getItems(start: Date, end: Date, daysToMap: number, repeatedVisit
   return convertMap(daysMap);
 }
 export default class HistoryApi {
+  static async getAllVisits(repeatedVisits: boolean) {
+    const items = await search(new Date(0), new Date());
+    if (!repeatedVisits) {
+      return [[...items].filter(item => item.url).sort((a, b) => (b.lastVisitTime || 0) - (a.lastVisitTime || 0))];
+    }
+    const visits: browser.history.HistoryItem[] = [];
+    for (let offset = 0; offset < items.length; offset += 16) {
+      const chunks = await Promise.all(items.slice(offset, offset + 16).map(async item => {
+        if (!item.url) return [];
+        return (await browser.history.getVisits({ url: item.url })).map(visit => ({
+          ...item, lastVisitTime: visit.visitTime, id: visit.id,
+        }));
+      }));
+      chunks.forEach(chunk => visits.push(...chunk));
+    }
+    visits.sort((a, b) => (b.lastVisitTime || 0) - (a.lastVisitTime || 0));
+    return [visits];
+  }
+
   static async getDayVisits(today: Date, repeatedVisits: boolean) {
     const dateStart = Moment(today).startOf('day').toDate();
     const dateEnd = Moment(today).endOf('day').toDate();
@@ -100,10 +116,10 @@ export default class HistoryApi {
   }
 
   static async getMonthVisits(today: Moment.Moment, repeatedVisits: boolean) {
-    const firstDayOfMonth = today.clone().startOf('month');
-    const dateStart = firstDayOfMonth.startOf('week');
-    const dateEnd = dateStart.clone().add(34, 'days').toDate();
-    return await getItems(dateStart.toDate(), dateEnd, 35, repeatedVisits);
+    const dateStart = today.clone().startOf('month').startOf('week');
+    const days = Math.ceil((today.clone().endOf('month').diff(dateStart, 'days') + 1) / 7) * 7;
+    const dateEnd = dateStart.clone().add(days - 1, 'days').endOf('day').toDate();
+    return await getItems(dateStart.toDate(), dateEnd, days, repeatedVisits);
   }
 
   static formatDayHeader(date: Moment.Moment) {
@@ -115,9 +131,7 @@ export default class HistoryApi {
   }
 
   static formatWeekHeader(date: Moment.Moment) {
-    const week_number = date.format('w');
-    const year = date.format('YYYY');
-    return getMessage('weekHeader', [week_number, year]);
+    return `${date.clone().startOf('week').format('ll')} – ${date.clone().endOf('week').format('ll')}`;
   }
 
   static formatMonthHeader(date: Moment.Moment) {
