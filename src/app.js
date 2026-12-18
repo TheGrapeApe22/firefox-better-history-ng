@@ -8,228 +8,195 @@ import MonthView from 'month-view';
 import Icon from 'icon';
 import getMessage from './i18n';
 
-const VIEWS = {
-  DAY: 0,
-  WEEK: 1,
-  MONTH: 2,
-};
-
-const VIEW_UNITS = ['days', 'weeks', 'months'];
+// Keep the old numeric values so previously saved view preferences still work.
+const VIEWS = { ALL: 3, DAY: 0, WEEK: 1, MONTH: 2 };
+const VIEW_UNITS = { [VIEWS.DAY]: 'days', [VIEWS.WEEK]: 'weeks', [VIEWS.MONTH]: 'months' };
 
 class App extends React.Component {
   constructor(props) {
     super(props);
-
-    let currentView = props.defaultView;
-    if (currentView === null || currentView === undefined) {
-      currentView = VIEWS.WEEK;
-    }
-
-    let repeatedVisits = props.repeatedVisits;
-    if (repeatedVisits === null || repeatedVisits === undefined) {
-      repeatedVisits = false;
-    }
-
     this.state = {
-      currentView,
+      currentView: props.defaultView == null ? VIEWS.ALL : props.defaultView,
       date: Moment(),
       loading: true,
-      search: null,
+      search: '',
+      searchInput: '',
       visits: [],
-      repeatedVisits,
+      repeatedVisits: props.repeatedVisits || false,
+      error: false,
     };
+    this.searchRef = React.createRef();
+    this.requestId = 0;
+  }
+
+  componentDidMount() {
+    window.addEventListener('keydown', this.onKeyDown, true);
+    this.loadVisits();
+  }
+
+  componentWillUnmount() {
+    window.removeEventListener('keydown', this.onKeyDown, true);
+    clearTimeout(this.searchTimer);
+    this.requestId++;
+  }
+
+  onKeyDown = (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.searchRef.current?.focus();
+      this.searchRef.current?.select();
+    } else if (event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'ArrowLeft') {
+      if (this.state.currentView !== VIEWS.ALL) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.previous();
+      }
+    } else if (event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'ArrowRight') {
+      if (this.state.currentView !== VIEWS.ALL) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.next();
+      }
+    }
+  };
+
+  async loadVisits() {
+    const requestId = ++this.requestId;
+    const { currentView, date, repeatedVisits } = this.state;
+    this.setState({ loading: true, error: false });
+    try {
+      const visits = currentView === VIEWS.ALL
+        ? await HistoryApi.getAllVisits(repeatedVisits)
+        : currentView === VIEWS.DAY
+        ? await HistoryApi.getDayVisits(date, repeatedVisits)
+        : currentView === VIEWS.WEEK
+        ? await HistoryApi.getWeekVisits(date, repeatedVisits)
+        : await HistoryApi.getMonthVisits(date, repeatedVisits);
+      if (requestId === this.requestId) this.setState({ visits, loading: false });
+    } catch (error) {
+      console.error('Unable to load history', error);
+      if (requestId === this.requestId) this.setState({ loading: false, error: true });
+    }
   }
 
   toggleRepeatedVisits() {
-    browser.storage.local.set({ repeatedVisits: !this.state.repeatedVisits });
-    this.setState({ repeatedVisits: !this.state.repeatedVisits, loading: true });
+    const repeatedVisits = !this.state.repeatedVisits;
+    browser.storage.local.set({ repeatedVisits });
+    this.setState({ repeatedVisits }, () => this.loadVisits());
   }
 
-  setView(newView) {
-    browser.storage.local.set({ last_visited: newView });
-    this.setState({ currentView: newView, date: Moment(), loading: true });
+  setView(currentView) {
+    browser.storage.local.set({ last_visited: currentView });
+    this.setState({ currentView, date: Moment() }, () => this.loadVisits());
   }
 
   previous() {
     const { currentView, date } = this.state;
-    date.subtract(1, VIEW_UNITS[currentView]);
-    this.setState({ date, loading: true });
+    if (currentView === VIEWS.ALL) return;
+    this.setState({ date: date.clone().subtract(1, VIEW_UNITS[currentView]) }, () => this.loadVisits());
   }
 
   next() {
     const { currentView, date } = this.state;
-    date.add(1, VIEW_UNITS[currentView]);
-    this.setState({ date, loading: true });
+    if (currentView === VIEWS.ALL) return;
+    this.setState({ date: date.clone().add(1, VIEW_UNITS[currentView]) }, () => this.loadVisits());
   }
 
   viewDay(targetDate) {
-    this.setView(VIEWS.DAY);
-    this.setState({ date: targetDate, loading: true });
+    browser.storage.local.set({ last_visited: VIEWS.DAY });
+    this.setState({ currentView: VIEWS.DAY, date: targetDate.clone() }, () => this.loadVisits());
   }
 
   getFilteredVisits() {
     const { search, visits } = this.state;
-
-    if (!search) {
+    if (this.filteredCache && this.filteredCache.search === search && this.filteredCache.visits === visits) {
+      return this.filteredCache.result;
+    }
+    if (!search.trim()) {
+      this.filteredCache = { search, visits, result: visits };
       return visits;
     }
 
-    let hostname_filters = [];
-
-    // split search by spaces, but allow quotes to escape that feature,
-    // or to escape from the escape by escaping the quotes
-    let terms = search.match(/\\?.|^$/g).reduce((acc, currentChar) => {
-      // if the current character is a double quote, toggle the quote flag
-      if (currentChar === '"') {
-        acc.isInsideQuotes ^= 1;
-      } else if (!acc.isInsideQuotes && currentChar === ' ') {
-        // if not inside quotes and the current character is a space, add a new empty string to the array
-        acc.words.push('');
-      } else {
-        // otherwise, append the current character to the last string in the array,
-        // replacing escaped characters with their unescaped versions
-        acc.words[acc.words.length - 1] += currentChar.replace(/\\(.)/, '$1');
-      }
+    const words = search.match(/\\?.|^$/g).reduce((acc, character) => {
+      if (character === '"') acc.quoted = !acc.quoted;
+      else if (!acc.quoted && character === ' ') acc.words.push('');
+      else acc.words[acc.words.length - 1] += character.replace(/\\(.)/, '$1');
       return acc;
-    }, { words: [''], isInsideQuotes: 0 }).words;
-    // if any of the terms start with site: take those as host filters for the search
-    // and remove them from the terms array
-    const siteFilterTerms = terms.filter(t => t.startsWith('site:'));
-    for (const siteFilterTerm of siteFilterTerms) {
-      hostname_filters.push(siteFilterTerm.substring(5));
-      terms = terms.filter(t => t !== siteFilterTerm);
-    }
-
-    const filteredVisits = [];
-
-    for (const visitsArray of visits) {
-      filteredVisits.push(
-        visitsArray.filter((visit) => {
-          // check if the title or url contains all the search terms
-            for (const search_item of terms) {
-              const needle = search_item.toUpperCase();
-              const success = visit.url.toUpperCase().includes(needle) ||
-                (visit.title != null && visit.title.toUpperCase().includes(needle));
-              if (!success) {
-                return false;
-              }
-            }
-            // success if no hostname filters set
-            if (hostname_filters.length === 0) {
-              return true;
-            }
-            // otherwise require a suffix match of the host name
-            const url = new URL(visit.url);
-            for (const hostname of hostname_filters) {
-              if (url.hostname.toUpperCase().endsWith(hostname.toUpperCase()))
-                return true;
-            }
-            return false;
-          },
-        ));
-    }
-
-    return filteredVisits;
+    }, { words: [''], quoted: false }).words;
+    const hosts = words.filter(word => word.startsWith('site:')).map(word => word.slice(5).toUpperCase());
+    const terms = words.filter(word => !word.startsWith('site:')).map(word => word.toUpperCase());
+    const result = visits.map(day => day.filter(visit => {
+      const url = (visit.url || '').toUpperCase();
+      const title = (visit.title || '').toUpperCase();
+      if (!terms.every(term => url.includes(term) || title.includes(term))) return false;
+      if (!hosts.length) return true;
+      try { return hosts.some(host => new URL(visit.url).hostname.toUpperCase().endsWith(host)); }
+      catch (_) { return false; }
+    }));
+    this.filteredCache = { search, visits, result };
+    return result;
   }
 
-  onInputChange(event) {
-    const search = event.target.value;
-    this.setState({ search });
-  }
+  onInputChange = (event) => {
+    const searchInput = event.target.value;
+    this.setState({ searchInput });
+    clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.setState({ search: searchInput }), 180);
+  };
+
+  clearSearch = () => {
+    clearTimeout(this.searchTimer);
+    this.setState({ search: '', searchInput: '' });
+    this.searchRef.current?.focus();
+  };
 
   render() {
-    const { currentView, date, loading, search, repeatedVisits } = this.state;
-
-    let filteredVisits = [];
-    if (loading) {
-      if (currentView === VIEWS.DAY) {
-        HistoryApi.getDayVisits(date, repeatedVisits).then((newVisits) => {
-          this.setState({ loading: false, visits: newVisits, filteredVisits: newVisits });
-        });
-      } else if (currentView === VIEWS.WEEK) {
-        HistoryApi.getWeekVisits(date, repeatedVisits).then((newVisits) => {
-          this.setState({ loading: false, visits: newVisits, filteredVisits: newVisits });
-        });
-      } else if (currentView === VIEWS.MONTH) {
-        HistoryApi.getMonthVisits(date, repeatedVisits).then((newVisits) => {
-          this.setState({ loading: false, visits: newVisits, filteredVisits: newVisits });
-        });
-      }
-    } else {
-      filteredVisits = this.getFilteredVisits();
-    }
-
-    let selectedDate =
-      currentView === VIEWS.DAY
-        ? HistoryApi.formatDayHeader(date)
-        : currentView === VIEWS.WEEK
-        ? HistoryApi.formatWeekHeader(date)
-        : HistoryApi.formatMonthHeader(date);
-
-    let clearButtonClasses = 'search-button search-button--cancel';
-    if (!search) {
-      clearButtonClasses += ' hidden';
-    }
+    const { currentView, date, loading, searchInput, repeatedVisits, visits, error } = this.state;
+    const filteredVisits = loading ? [] : this.getFilteredVisits();
+    const allVisits = visits[0] || [];
+    const first = allVisits[allVisits.length - 1];
+    const last = allVisits[0];
+    const locale = window.ihatereactngbetterhistoryregion;
+    const selectedDate = currentView === VIEWS.ALL
+      ? first && last
+        ? `${new Date(first.lastVisitTime).toLocaleDateString(locale)} – ${new Date(last.lastVisitTime).toLocaleDateString(locale)}`
+        : getMessage('viewAll')
+      : currentView === VIEWS.DAY
+      ? HistoryApi.formatDayHeader(date)
+      : currentView === VIEWS.WEEK
+      ? HistoryApi.formatWeekHeader(date)
+      : HistoryApi.formatMonthHeader(date);
 
     return (
       <div className="container">
         <div className="toolbar">
           <h1>{selectedDate}</h1>
-
-          <div className="search-wrapper">
-            <input
-              className="default-input search-input"
-              type="text"
-              value={search}
-              onChange={this.onInputChange.bind(this)}
-              placeholder={getMessage('searchPlaceholder')}
-            />
-            <button className={clearButtonClasses} onClick={() => this.setState({ search: '' })} title={getMessage('clearSearch')} />
+          <div className="toolbar-navigation">
+            <button className="ghost-button" title={getMessage('previous')} disabled={currentView === VIEWS.ALL} onClick={() => this.previous()}><Icon default="back" /></button>
+            <button className="ghost-button" title={getMessage('next')} disabled={currentView === VIEWS.ALL} onClick={() => this.next()}><Icon default="forward" /></button>
+            <button className="ghost-button" title={getMessage(repeatedVisits ? 'hideRepeatedVisits' : 'showRepeatedVisits')} onClick={() => this.toggleRepeatedVisits()}>
+              <Icon default={repeatedVisits ? 'multiple' : 'multiple-disabled'} />
+            </button>
           </div>
-
-          <button className="toolbar-item-right ghost-button align-right" onClick={() => this.previous()}>
-            <Icon default="back" />
-          </button>
-          <button className="toolbar-item-right ghost-button" onClick={() => this.next()}>
-            <Icon default="forward" />
-          </button>
-          {repeatedVisits ? (
-            <button
-              className="toolbar-item-right ghost-button"
-              title={getMessage('hideRepeatedVisits')}
-              onClick={() => this.toggleRepeatedVisits()}
-            >
-              <Icon default="multiple" />
-            </button>
-          ) : (
-            <button
-              className="toolbar-item-right ghost-button"
-              title={getMessage('showRepeatedVisits')}
-              onClick={() => this.toggleRepeatedVisits()}
-            >
-              <Icon default="multiple-disabled" />
-            </button>
-          )}
-          <button className="toolbar-item-right default-button" onClick={() => this.setView(VIEWS.DAY)}>
-            {getMessage('viewDay')}
-          </button>
-          <button className="toolbar-item-right default-button" onClick={() => this.setView(VIEWS.WEEK)}>
-            {getMessage('viewWeek')}
-          </button>
-          <button className="toolbar-item-right default-button" onClick={() => this.setView(VIEWS.MONTH)}>
-            {getMessage('viewMonth')}
-          </button>
+          <div className="search-wrapper">
+            <input ref={this.searchRef} className="default-input search-input" type="text" value={searchInput} onChange={this.onInputChange} placeholder={getMessage('searchPlaceholder')} />
+            <button className={`search-button search-button--cancel${searchInput ? '' : ' hidden'}`} onClick={this.clearSearch} title={getMessage('clearSearch')} />
+          </div>
+          <div className="view-buttons">
+            {Object.entries(VIEWS).map(([name, view]) => (
+              <button key={name} className="default-button view-button" aria-pressed={currentView === view} onClick={() => this.setView(view)}>
+                {getMessage(`view${name.charAt(0)}${name.slice(1).toLowerCase()}`)}
+              </button>
+            ))}
+          </div>
         </div>
-
-        {loading ? (
-          <div className="spinner"></div>
-        ) : currentView === VIEWS.DAY ? (
-          <DayView visits={filteredVisits} />
-        ) : currentView === VIEWS.WEEK ? (
-          <WeekView date={date} visits={filteredVisits} viewDay={this.viewDay.bind(this)} />
-        ) : (
-          <MonthView date={date} visits={filteredVisits} viewDay={this.viewDay.bind(this)} />
-        )}
+        {loading ? <div className="spinner" />
+          : error ? <div>{getMessage('somethingWentWrong')}</div>
+          : currentView === VIEWS.ALL ? <DayView visits={filteredVisits} showDate />
+          : currentView === VIEWS.DAY ? <DayView visits={filteredVisits} />
+          : currentView === VIEWS.WEEK ? <WeekView date={date} visits={filteredVisits} viewDay={this.viewDay.bind(this)} />
+          : <MonthView date={date} visits={filteredVisits} viewDay={this.viewDay.bind(this)} />}
       </div>
     );
   }

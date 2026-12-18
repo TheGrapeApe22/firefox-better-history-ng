@@ -118,5 +118,17 @@
   "noscriptMessage": {
     "message": "Du musst JavaScript aktivieren, um deine Chronik zu sehen.",
     "description": "Message displayed when JavaScript is disabled"
+  },
+  "viewAll": {
+    "message": "Alle"
+  },
+  "previous": {
+    "message": "Zurück"
+  },
+  "next": {
+    "message": "Weiter"
+  },
+  "loadMore": {
+    "message": "Mehr laden"
   }
 }

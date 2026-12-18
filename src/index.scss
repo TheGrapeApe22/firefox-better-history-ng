@@ -575,3 +575,74 @@ img {
 .disabled {
   opacity: 0.4;
 }
+
+/* Keep the date column fixed so favicons line up in list views. */
+.history-day-container .history-item-date {
+  flex: 0 0 13ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.history-day-container.all-time .history-item-date {
+  flex-basis: 26ch;
+}
+.history-item-icon {
+  flex: 0 0 16px;
+}
+.history-item-url {
+  min-width: 0;
+}
+.history-item-url:hover {
+  text-decoration: underline;
+}
+.toolbar-navigation, .view-buttons {
+  display: flex;
+  align-items: center;
+  gap: var(--base-unit);
+}
+.toolbar-navigation .ghost-button:disabled {
+  opacity: .4;
+}
+.view-button {
+  min-width: 0;
+  padding-inline: calc(var(--base-unit) * 2);
+}
+.view-button[aria-pressed="true"] {
+  background-color: var(--default-button-active-background-color);
+}
+.calendar-weekday {
+  text-align: center;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.calendar-day-number {
+  width: 100%;
+  border: 0;
+  border-radius: var(--base-unit);
+  background: var(--card-header-background-color);
+  color: var(--primary-text-color);
+  cursor: pointer;
+  text-align: center;
+  font: inherit;
+}
+.calendar-day-number:hover {
+  background: var(--default-button-hover-background-color);
+}
+.history-month-container {
+  grid-template-rows: auto;
+  grid-auto-rows: minmax(0, 1fr);
+}
+.history-week-container {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.load-more {
+  display: block;
+  width: 100%;
+  padding: var(--base-unit);
+  background: var(--default-button-background-color);
+  color: var(--primary-text-color);
+  border: 0;
+  cursor: pointer;
+}

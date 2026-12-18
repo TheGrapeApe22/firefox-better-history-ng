@@ -118,5 +118,17 @@
   "noscriptMessage": {
     "message": "Для просмотра истории необходимо включить JavaScript.",
     "description": "Message displayed when JavaScript is disabled"
+  },
+  "viewAll": {
+    "message": "Все"
+  },
+  "previous": {
+    "message": "Назад"
+  },
+  "next": {
+    "message": "Вперёд"
+  },
+  "loadMore": {
+    "message": "Загрузить ещё"
   }
 }

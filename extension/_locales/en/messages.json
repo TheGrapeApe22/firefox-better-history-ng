@@ -118,5 +118,17 @@
   "noscriptMessage": {
     "message": "You need to enable JavaScript to see your history.",
     "description": "Message displayed when JavaScript is disabled"
+  },
+  "viewAll": {
+    "message": "All"
+  },
+  "previous": {
+    "message": "Previous"
+  },
+  "next": {
+    "message": "Next"
+  },
+  "loadMore": {
+    "message": "Load more"
   }
 }
