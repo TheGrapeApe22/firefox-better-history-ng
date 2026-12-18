@@ -8,7 +8,9 @@
 
 A fork of the archived original Better History extension. Earlier updates fixed search and re-enabled icons.
 
-[Better History NG on addons.mozilla.org](https://addons.mozilla.org/en-US/firefox/addon/better-history-ng/) with automatic updates. 1.0.3 is exactly the same as 1.0.2, only the version needed to change to enable making it public.
+## Build
+
+With Node.js 22 and npm installed, run `npm ci`, then `npm run build`. Package the add-on with `web-ext build -s extension`; the ZIP appears in `web-ext-artifacts/`. The original source is in `src/`, and the generated scripts are in `extension/dist/`.
 
 ## Roadmap
 
