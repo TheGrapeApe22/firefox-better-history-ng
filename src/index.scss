@@ -161,6 +161,7 @@ strong {
 }
 
 .toolbar h1 {
+  margin-inline: calc(var(--base-unit) * 3);
   text-align: left;
   white-space: nowrap;
 }
