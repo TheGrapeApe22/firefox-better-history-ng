@@ -3,7 +3,7 @@
     "description": "__MSG_extDescription__",
     "manifest_version": 2,
     "name": "__MSG_extName__",
-    "version": "2.3.3",
+    "version": "2.3.4",
     "homepage_url": "https://github.com/TheGrapeApe22/firefox-better-history-ng",
     "background": {
         "scripts": ["dist/background.js"]
@@ -14,7 +14,7 @@
     },
     "browser_specific_settings": {
         "gecko": {
-            "id": "{16157942-9eec-4f04-8a98-34e71a94d2e7}",
+            "id": "{3cf621b9-0803-45b1-9b1e-f5eefe6537b3}",
             "data_collection_permissions": {
                 "required": ["none"]
             }
